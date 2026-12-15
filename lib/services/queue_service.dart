@@ -340,8 +340,33 @@ class QueueService extends ChangeNotifier {
           notifyListeners();
           return createdTicket;
         } catch (firestoreErr) {
-          debugPrint('Firestore transaction warning, using local ticket fallback: $firestoreErr');
-          isFirebaseConnected = false;
+          debugPrint('Firestore transaction warning, attempting direct write: $firestoreErr');
+          // Direct write fallback to Cloud Firestore
+          try {
+            final num = (_lastTicketNumbers[departmentId] ?? 100) + 1;
+            _lastTicketNumbers[departmentId] = num;
+            final ticketRef = FirebaseFirestore.instance.collection('tickets').doc();
+            final directTicket = Ticket(
+              id: ticketRef.id,
+              number: num,
+              departmentId: departmentId,
+              departmentName: dept.name,
+              userName: cleanName,
+              userId: uid,
+              joinedAt: DateTime.now(),
+              status: TicketStatus.waiting,
+            );
+            await ticketRef.set(directTicket.toMap());
+            currentUserTicket = directTicket;
+            isFirebaseConnected = true;
+            lastErrorMessage = null;
+            isGeneratingTicket = false;
+            notifyListeners();
+            return directTicket;
+          } catch (directErr) {
+            debugPrint('Direct Firestore write error, switching to offline fallback: $directErr');
+            isFirebaseConnected = false;
+          }
         }
       }
 
