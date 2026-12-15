@@ -33,6 +33,8 @@ class StaffHomeScreen extends StatelessWidget {
         final waitingList = queue.waitingTickets(departmentId);
         final calledList = queue.calledTickets(departmentId);
         final totalServed = queue.departmentServedCount(departmentId);
+        final isPaused = queue.isDepartmentPaused(departmentId);
+        final isClosed = queue.isDepartmentClosed(departmentId);
 
         return Scaffold(
           appBar: AppBar(
@@ -48,9 +50,9 @@ class StaffHomeScreen extends StatelessWidget {
                     fontSize: 18,
                   ),
                 ),
-                const Text(
-                  'Staff Dashboard',
-                  style: TextStyle(fontSize: 12, color: Colors.white70),
+                Text(
+                  isClosed ? 'Queue CLOSED' : (isPaused ? 'Queue PAUSED' : 'Staff Dashboard – Active'),
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
                 ),
               ],
             ),
@@ -69,37 +71,72 @@ class StaffHomeScreen extends StatelessWidget {
           ),
           body: Column(
             children: [
-              // Top Dashboard Summary Bar
+              // Top Dashboard Summary Bar & Queue Controls
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: primaryColor.withOpacity(0.08),
+                  color: primaryColor.withValues(alpha: 0.08),
                   border: Border(
                     bottom: BorderSide(color: Colors.grey.shade300),
                   ),
                 ),
-                child: Row(
+                child: Column(
                   children: [
-                    _MetricCard(
-                      label: 'Waiting',
-                      value: '${waitingList.length}',
-                      color: Colors.orange.shade800,
-                      icon: Icons.hourglass_top_rounded,
+                    Row(
+                      children: [
+                        _MetricCard(
+                          label: 'Waiting',
+                          value: '${waitingList.length}',
+                          color: Colors.orange.shade800,
+                          icon: Icons.hourglass_top_rounded,
+                        ),
+                        const SizedBox(width: 10),
+                        _MetricCard(
+                          label: 'Called/Serving',
+                          value: '${calledList.length}',
+                          color: Colors.blue.shade800,
+                          icon: Icons.campaign_rounded,
+                        ),
+                        const SizedBox(width: 10),
+                        _MetricCard(
+                          label: 'Served Today',
+                          value: '$totalServed',
+                          color: Colors.green.shade800,
+                          icon: Icons.check_circle_rounded,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    _MetricCard(
-                      label: 'Called',
-                      value: '${calledList.length}',
-                      color: Colors.blue.shade800,
-                      icon: Icons.campaign_rounded,
-                    ),
-                    const SizedBox(width: 12),
-                    _MetricCard(
-                      label: 'Served Today',
-                      value: '$totalServed',
-                      color: Colors.green.shade800,
-                      icon: Icons.check_circle_rounded,
+                    const SizedBox(height: 12),
+                    // Queue Management Toggle Buttons (Pause / Close)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: isPaused ? Colors.green : Colors.orange.shade900,
+                              side: BorderSide(color: isPaused ? Colors.green : Colors.orange),
+                              backgroundColor: isPaused ? Colors.green.shade50 : Colors.orange.shade50,
+                            ),
+                            onPressed: () => queue.togglePauseQueue(departmentId),
+                            icon: Icon(isPaused ? Icons.play_arrow_rounded : Icons.pause_rounded),
+                            label: Text(isPaused ? 'Resume Queue' : 'Pause Queue'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: isClosed ? Colors.green : Colors.red.shade900,
+                              side: BorderSide(color: isClosed ? Colors.green : Colors.red),
+                              backgroundColor: isClosed ? Colors.green.shade50 : Colors.red.shade50,
+                            ),
+                            onPressed: () => queue.toggleCloseQueue(departmentId),
+                            icon: Icon(isClosed ? Icons.lock_open_rounded : Icons.lock_rounded),
+                            label: Text(isClosed ? 'Open Queue' : 'Close Queue'),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -119,11 +156,11 @@ class StaffHomeScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed: waitingList.isEmpty
+                    onPressed: (waitingList.isEmpty || isPaused || isClosed)
                         ? null
-                        : () {
-                            final calledTicket = queue.callNext(departmentId);
-                            if (calledTicket != null) {
+                        : () async {
+                            final calledTicket = await queue.callNext(departmentId);
+                            if (calledTicket != null && context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
@@ -151,7 +188,7 @@ class StaffHomeScreen extends StatelessWidget {
 
               const Divider(height: 1),
 
-              // Currently Called Ticket Section (if any ticket was called)
+              // Currently Called / Serving Ticket Section
               if (calledList.isNotEmpty) ...[
                 Container(
                   width: double.infinity,
@@ -180,7 +217,10 @@ class StaffHomeScreen extends StatelessWidget {
                       ...calledList.map(
                         (t) => _CalledTicketCard(
                           ticket: t,
+                          onRecall: () => queue.recallTicket(t),
+                          onServing: () => queue.markServing(t),
                           onMarkServed: () => queue.markServed(t),
+                          onNoShow: () => queue.markNoShow(t),
                           onSkip: () => queue.skipTicket(t),
                         ),
                       ),
@@ -190,7 +230,7 @@ class StaffHomeScreen extends StatelessWidget {
                 const Divider(height: 1),
               ],
 
-              // Queue List with AnimatedCrossFade (Empty state vs List state)
+              // Queue List with AnimatedCrossFade
               Expanded(
                 child: AnimatedCrossFade(
                   duration: const Duration(milliseconds: 300),
@@ -277,7 +317,7 @@ class _MetricCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),
@@ -285,24 +325,27 @@ class _MetricCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: color),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: color,
+            Icon(icon, size: 20, color: color),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: color,
+                    ),
                   ),
-                ),
-                Text(
-                  label,
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                ),
-              ],
+                  Text(
+                    label,
+                    style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -313,81 +356,123 @@ class _MetricCard extends StatelessWidget {
 
 class _CalledTicketCard extends StatelessWidget {
   final Ticket ticket;
+  final VoidCallback onRecall;
+  final VoidCallback onServing;
   final VoidCallback onMarkServed;
+  final VoidCallback onNoShow;
   final VoidCallback onSkip;
 
   const _CalledTicketCard({
     required this.ticket,
+    required this.onRecall,
+    required this.onServing,
     required this.onMarkServed,
+    required this.onNoShow,
     required this.onSkip,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isServing = ticket.status == TicketStatus.serving;
+
     return Card(
       elevation: 2,
-      color: Colors.white,
+      color: isServing ? Colors.purple.shade50 : Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: Padding(
         padding: const EdgeInsets.all(14),
-        child: Row(
+        child: Column(
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.blue.shade100,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                ticket.ticketCode,
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.blue.shade900,
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isServing ? Colors.purple.shade100 : Colors.blue.shade100,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    ticket.ticketCode,
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: isServing ? Colors.purple.shade900 : Colors.blue.shade900,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.person, size: 16, color: Colors.black87),
-                      const SizedBox(width: 4),
-                      Text(
-                        ticket.userName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
+                      Row(
+                        children: [
+                          const Icon(Icons.person, size: 16, color: Colors.black87),
+                          const SizedBox(width: 4),
+                          Text(
+                            ticket.userName,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      LiveWaitTimer(
+                        joinedAt: ticket.joinedAt,
+                        endTime: ticket.servedAt ?? ticket.calledAt,
+                        showLabel: true,
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  LiveWaitTimer(
-                    joinedAt: ticket.joinedAt,
-                    showLabel: true,
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            // Actions: Recall, Serve, Served, No-Show
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: onRecall,
+                  icon: const Icon(Icons.volume_up_rounded, size: 16),
+                  label: const Text('Recall'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   ),
-                ],
-              ),
-            ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.green.shade700,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              onPressed: onMarkServed,
-              icon: const Icon(Icons.check, size: 18),
-              label: const Text('Served'),
-            ),
-            const SizedBox(width: 6),
-            IconButton(
-              icon: const Icon(Icons.skip_next, color: Colors.redAccent),
-              tooltip: 'Skip',
-              onPressed: onSkip,
+                ),
+                if (!isServing)
+                  OutlinedButton.icon(
+                    onPressed: onServing,
+                    icon: const Icon(Icons.play_circle_fill_rounded, size: 16, color: Colors.purple),
+                    label: const Text('Serving', style: TextStyle(color: Colors.purple)),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    ),
+                  ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.green.shade700,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  ),
+                  onPressed: onMarkServed,
+                  icon: const Icon(Icons.check, size: 18),
+                  label: const Text('Served'),
+                ),
+                TextButton.icon(
+                  onPressed: onNoShow,
+                  icon: const Icon(Icons.person_off_rounded, size: 16, color: Colors.orange),
+                  label: const Text('No-Show', style: TextStyle(color: Colors.orange)),
+                ),
+                TextButton.icon(
+                  onPressed: onSkip,
+                  icon: const Icon(Icons.close, size: 16, color: Colors.grey),
+                  label: const Text('Skip', style: TextStyle(color: Colors.grey)),
+                ),
+              ],
             ),
           ],
         ),
@@ -418,7 +503,6 @@ class _WaitingTicketCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Row(
           children: [
-            // Position Badge
             CircleAvatar(
               radius: 16,
               backgroundColor: Colors.grey.shade200,
@@ -432,8 +516,6 @@ class _WaitingTicketCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-
-            // Ticket Number, User Name & Timer
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -490,8 +572,6 @@ class _WaitingTicketCard extends StatelessWidget {
                 ],
               ),
             ),
-
-            // Action Buttons
             TextButton.icon(
               onPressed: onSkip,
               icon: const Icon(Icons.close, size: 16, color: Colors.grey),

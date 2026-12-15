@@ -35,7 +35,7 @@ class AdminHomeScreen extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
                 ),
                 Text(
-                  'System Overview & Read-Only Analytics',
+                  'System Analytics & Queue Controls',
                   style: TextStyle(fontSize: 12, color: Colors.white70),
                 ),
               ],
@@ -58,7 +58,7 @@ class AdminHomeScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Read-Only Banner Notice
+                // Read-Only & Controls Notice Banner
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -68,12 +68,12 @@ class AdminHomeScreen extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.visibility_rounded,
+                      Icon(Icons.admin_panel_settings_rounded,
                           color: Colors.deepPurple.shade700, size: 22),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Read-Only Mode: Real-time system statistics for monitored departments.',
+                          'Admin Mode: Live statistics & departmental counter controls.',
                           style: TextStyle(
                             color: Colors.deepPurple.shade900,
                             fontSize: 13,
@@ -94,7 +94,7 @@ class AdminHomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
 
-                // Top Key Metric Cards
+                // Key Metric Cards
                 Row(
                   children: [
                     Expanded(
@@ -141,15 +141,16 @@ class AdminHomeScreen extends StatelessWidget {
 
                 const SizedBox(height: 28),
                 Text(
-                  'Department Performance',
+                  'Department Operations',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
                 ),
                 const SizedBox(height: 12),
 
-                // Department 1: Café Analytics
+                // Department 1: Café Analytics & Control
                 _DepartmentStatCard(
+                  departmentId: Departments.cafeId,
                   name: 'Café',
                   icon: Icons.local_cafe_rounded,
                   color: Colors.amber.shade800,
@@ -160,8 +161,9 @@ class AdminHomeScreen extends StatelessWidget {
 
                 const SizedBox(height: 16),
 
-                // Department 2: Administration Office Analytics
+                // Department 2: Administration Office Analytics & Control
                 _DepartmentStatCard(
+                  departmentId: Departments.adminOfficeId,
                   name: 'Administration Office',
                   icon: Icons.account_balance_rounded,
                   color: Colors.indigo.shade700,
@@ -207,7 +209,7 @@ class _StatCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: color.withOpacity(0.12),
+                    color: color.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(icon, color: color, size: 22),
@@ -242,6 +244,7 @@ class _StatCard extends StatelessWidget {
 }
 
 class _DepartmentStatCard extends StatelessWidget {
+  final String departmentId;
   final String name;
   final IconData icon;
   final Color color;
@@ -250,6 +253,7 @@ class _DepartmentStatCard extends StatelessWidget {
   final int servedCount;
 
   const _DepartmentStatCard({
+    required this.departmentId,
     required this.name,
     required this.icon,
     required this.color,
@@ -260,6 +264,11 @@ class _DepartmentStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final queue = context.watch<QueueService>();
+    final isPaused = queue.isDepartmentPaused(departmentId);
+    final isClosed = queue.isDepartmentClosed(departmentId);
+    final lastNum = queue.departmentLastNumber(departmentId);
+
     return Card(
       elevation: 3,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -273,17 +282,28 @@ class _DepartmentStatCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: color.withOpacity(0.12),
+                    color: color.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(icon, color: color, size: 24),
                 ),
                 const SizedBox(width: 12),
-                Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        'Last Issued: #${departmentId == "cafe" ? "C" : "A"}-$lastNum',
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -308,6 +328,54 @@ class _DepartmentStatCard extends StatelessWidget {
                   label: 'Served',
                   value: '$servedCount',
                   color: Colors.green.shade700,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            const Divider(height: 1),
+            const SizedBox(height: 12),
+            // Admin Actions Row: Pause, Close, Reset Counter
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => queue.togglePauseQueue(departmentId),
+                  icon: Icon(isPaused ? Icons.play_arrow : Icons.pause, size: 16),
+                  label: Text(isPaused ? 'Resume' : 'Pause'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => queue.toggleCloseQueue(departmentId),
+                  icon: Icon(isClosed ? Icons.lock_open : Icons.lock, size: 16),
+                  label: Text(isClosed ? 'Open' : 'Close'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    showDialog(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: Text('Reset $name Counter?'),
+                        content: const Text(
+                          'Resetting daily counter will start new tickets back at 101. Are you sure?',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text('Cancel'),
+                          ),
+                          FilledButton(
+                            onPressed: () {
+                              queue.resetQueueForToday(departmentId);
+                              Navigator.pop(ctx);
+                            },
+                            child: const Text('Reset Counter to 100'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.restart_alt, size: 16, color: Colors.deepPurple),
+                  label: const Text('Reset Counter'),
                 ),
               ],
             ),

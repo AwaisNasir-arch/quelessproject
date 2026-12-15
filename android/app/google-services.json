@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "461063174788",
+    "project_id": "queueless-77a55",
+    "storage_bucket": "queueless-77a55.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:461063174788:android:0c02c5ed395b58b7ee20d1",
+        "android_client_info": {
+          "package_name": "com.example.queueless"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCkLbEX0s5Dy3GJJOCtOsQ_DUD6fwCserc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

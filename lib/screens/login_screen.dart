@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../services/queue_service.dart';
 import 'user_home_screen.dart';
 import 'management_login_screen.dart';
 import 'admin_login_screen.dart';
@@ -101,11 +103,11 @@ class _LoginScreenState extends State<LoginScreen>
                     Container(
                       padding: const EdgeInsets.all(22),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.12),
+                        color: Colors.white.withValues(alpha: 0.12),
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.2),
+                            color: Colors.black.withValues(alpha: 0.2),
                             blurRadius: 16,
                             offset: const Offset(0, 4),
                           ),
@@ -132,7 +134,7 @@ class _LoginScreenState extends State<LoginScreen>
                       'Virtual Queue Management',
                       style: TextStyle(
                         fontSize: 14,
-                        color: Colors.white.withOpacity(0.8),
+                        color: Colors.white.withValues(alpha: 0.8),
                       ),
                       textAlign: TextAlign.center,
                     ),
@@ -147,7 +149,7 @@ class _LoginScreenState extends State<LoginScreen>
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w600,
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.9),
                         ),
                       ),
                     ),
@@ -186,11 +188,78 @@ class _LoginScreenState extends State<LoginScreen>
                     ),
 
                     const Spacer(),
+                    Consumer<QueueService>(
+                      builder: (context, queue, _) {
+                        final isConnected = queue.isFirebaseConnected;
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: isConnected
+                                    ? Colors.green.withValues(alpha: 0.2)
+                                    : Colors.amber.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: isConnected
+                                      ? Colors.green.shade300
+                                      : Colors.amber.shade300,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    isConnected
+                                        ? Icons.cloud_done_rounded
+                                        : Icons.cloud_sync_rounded,
+                                    size: 14,
+                                    color: isConnected
+                                        ? Colors.green.shade300
+                                        : Colors.amber.shade300,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    isConnected
+                                        ? 'Firebase Live Connected'
+                                        : 'Hybrid / Offline Mode',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: isConnected
+                                          ? Colors.green.shade300
+                                          : Colors.amber.shade300,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (!isConnected && queue.lastErrorMessage != null) ...[
+                              const SizedBox(height: 6),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                child: Text(
+                                  queue.lastErrorMessage!,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.amber.shade200,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 8),
                     Text(
                       'University Queue System',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.white.withOpacity(0.5),
+                        color: Colors.white.withValues(alpha: 0.5),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -239,7 +308,7 @@ class _RoleCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.12),
+                  color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Icon(icon, color: color, size: 30),
@@ -249,7 +318,10 @@ class _RoleCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
                         Text(
                           title,
@@ -259,12 +331,11 @@ class _RoleCard extends StatelessWidget {
                             color: Color(0xFF212121),
                           ),
                         ),
-                        const SizedBox(width: 8),
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: color.withOpacity(0.15),
+                            color: color.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
