@@ -267,9 +267,11 @@ class QueueService extends ChangeNotifier {
       throw Exception('${dept.name} queue is temporarily paused.');
     }
 
+    final uid = currentUserId;
+
     // Idempotency: Check if user already has an active ticket in this department
     final existingActive = (_queues[departmentId] ?? []).firstWhere(
-      (t) => (t.userId == currentUserId || (currentUserTicket != null && t.id == currentUserTicket!.id)) &&
+      (t) => ((uid.isNotEmpty && t.userId == uid) || (currentUserTicket != null && t.id == currentUserTicket!.id && t.departmentId == departmentId)) &&
           (t.status == TicketStatus.waiting || t.status == TicketStatus.called || t.status == TicketStatus.serving),
       orElse: () => Ticket(
         id: '',
@@ -292,7 +294,6 @@ class QueueService extends ChangeNotifier {
 
     try {
       final cleanName = userName.trim().isEmpty ? 'Guest' : userName.trim();
-      final uid = currentUserId;
 
       if (Firebase.apps.isNotEmpty) {
         try {
