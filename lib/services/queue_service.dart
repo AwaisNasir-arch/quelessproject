@@ -51,6 +51,44 @@ class QueueService extends ChangeNotifier {
     }
   }
 
+  /// Returns all active tickets for the user (waiting, called, serving) PLUS
+  /// ONLY the most recent single completed/served ticket (served, cancelled, noshow).
+  List<Ticket> get userTicketsForDisplay {
+    final uid = currentUserId;
+    final Map<String, Ticket> userMap = {};
+
+    for (final list in _queues.values) {
+      for (final t in list) {
+        if ((uid.isNotEmpty && t.userId == uid) ||
+            (currentUserTicket != null && t.id == currentUserTicket!.id)) {
+          userMap[t.id] = t;
+        }
+      }
+    }
+
+    final allUserTickets = userMap.values.toList();
+    allUserTickets.sort((a, b) => b.joinedAt.compareTo(a.joinedAt));
+
+    final activeTickets = allUserTickets.where((t) =>
+      t.status == TicketStatus.waiting ||
+      t.status == TicketStatus.called ||
+      t.status == TicketStatus.serving
+    ).toList();
+
+    final completedTickets = allUserTickets.where((t) =>
+      t.status == TicketStatus.served ||
+      t.status == TicketStatus.cancelled ||
+      t.status == TicketStatus.noshow
+    ).toList();
+
+    final result = <Ticket>[...activeTickets];
+    if (completedTickets.isNotEmpty) {
+      result.add(completedTickets.first);
+    }
+
+    return List.unmodifiable(result);
+  }
+
   /// Department state getters
   bool isDepartmentPaused(String departmentId) => _pausedDepts[departmentId] ?? false;
   bool isDepartmentClosed(String departmentId) => _closedDepts[departmentId] ?? false;

@@ -14,17 +14,28 @@ class UserHomeScreen extends StatefulWidget {
 }
 
 class _UserHomeScreenState extends State<UserHomeScreen> {
-  int _selectedIndex = 0; // 0: Select Dept, 1: My Ticket
+  int _selectedIndex = 0; // 0: Get Ticket (Homepage), 1: My Tickets Modal
+
+  void _openMyTicketsWindow() {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => const _MyTicketsModalWindow(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Consumer<QueueService>(
       builder: (context, queue, _) {
-        final ticket = queue.currentUserTicket;
-        final hasActiveTicket = ticket != null &&
-            (ticket.status == TicketStatus.waiting ||
-                ticket.status == TicketStatus.called ||
-                ticket.status == TicketStatus.serving);
+        final displayTickets = queue.userTicketsForDisplay;
+        final activeTickets = displayTickets.where(
+          (t) =>
+              t.status == TicketStatus.waiting ||
+              t.status == TicketStatus.called ||
+              t.status == TicketStatus.serving,
+        ).toList();
+        final hasActive = activeTickets.isNotEmpty;
 
         return Scaffold(
           appBar: AppBar(
@@ -42,42 +53,39 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
               },
             ),
             actions: [
-              if (hasActiveTicket)
-                TextButton.icon(
-                  onPressed: () {
-                    setState(() => _selectedIndex = 1);
-                  },
-                  icon: const Icon(Icons.confirmation_number_rounded, color: Colors.amberAccent, size: 20),
-                  label: Text(
-                    'Ticket #${ticket.ticketCode}',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+              TextButton.icon(
+                onPressed: _openMyTicketsWindow,
+                icon: Badge(
+                  isLabelVisible: hasActive,
+                  label: Text('${activeTickets.length}'),
+                  child: const Icon(
+                    Icons.confirmation_number_rounded,
+                    color: Colors.amberAccent,
+                    size: 20,
                   ),
                 ),
+                label: Text(
+                  displayTickets.isNotEmpty
+                      ? 'My Tickets (${displayTickets.length})'
+                      : 'My Ticket',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
             ],
           ),
-          body: AnimatedCrossFade(
-            duration: const Duration(milliseconds: 400),
-            crossFadeState: hasActiveTicket && (_selectedIndex == 1 || _selectedIndex == 0)
-                ? CrossFadeState.showSecond
-                : CrossFadeState.showFirst,
-            firstChild: const _SelectDepartmentView(),
-            secondChild: ticket != null
-                ? _ActiveTicketView(ticket: ticket)
-                : const SizedBox.shrink(),
-          ),
+          body: const _SelectDepartmentView(),
           bottomNavigationBar: NavigationBar(
-            selectedIndex: hasActiveTicket ? _selectedIndex : 0,
+            selectedIndex: _selectedIndex,
             onDestinationSelected: (idx) {
-              if (idx == 1 && !hasActiveTicket) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('No active ticket. Select a department to get your ticket first.'),
-                    behavior: SnackBarBehavior.floating,
-                  ),
-                );
-                return;
+              if (idx == 1) {
+                setState(() => _selectedIndex = 0);
+                _openMyTicketsWindow();
+              } else {
+                setState(() => _selectedIndex = 0);
               }
-              setState(() => _selectedIndex = idx);
             },
             destinations: [
               const NavigationDestination(
@@ -87,11 +95,13 @@ class _UserHomeScreenState extends State<UserHomeScreen> {
               ),
               NavigationDestination(
                 icon: Badge(
-                  isLabelVisible: hasActiveTicket,
+                  isLabelVisible: hasActive,
+                  label: Text('${activeTickets.length}'),
                   child: const Icon(Icons.confirmation_number_outlined),
                 ),
                 selectedIcon: Badge(
-                  isLabelVisible: hasActiveTicket,
+                  isLabelVisible: hasActive,
+                  label: Text('${activeTickets.length}'),
                   child: const Icon(Icons.confirmation_number_rounded),
                 ),
                 label: 'My Ticket',
@@ -175,6 +185,12 @@ class _SelectDepartmentViewState extends State<_SelectDepartmentView> {
               borderRadius: BorderRadius.circular(10),
             ),
           ),
+        );
+
+        // Open My Tickets modal window centered on screen
+        showDialog(
+          context: context,
+          builder: (ctx) => const _MyTicketsModalWindow(),
         );
       }
     } catch (e) {
@@ -436,409 +452,353 @@ class _SelectDepartmentViewState extends State<_SelectDepartmentView> {
   }
 }
 
-/// Active Ticket View - Displays current ticket and live queue status
-class _ActiveTicketView extends StatelessWidget {
+/// Centered Modal Window displaying all active tickets + last served ticket
+class _MyTicketsModalWindow extends StatelessWidget {
+  const _MyTicketsModalWindow();
+
+  @override
+  Widget build(BuildContext context) {
+    final queue = context.watch<QueueService>();
+    final tickets = queue.userTicketsForDisplay;
+
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 620),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Header
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1E3A8A).withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.confirmation_number_rounded,
+                      color: Color(0xFF1E3A8A),
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'My Tickets',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'All active tickets & last completed ticket',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
+
+              // Tickets List or Empty State
+              Expanded(
+                child: tickets.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.confirmation_number_outlined,
+                              size: 48,
+                              color: Colors.grey.shade400,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'No tickets generated yet',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.grey.shade700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Select a department on the home page to get your first ticket.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade500,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: tickets.length,
+                        itemBuilder: (ctx, index) {
+                          final ticket = tickets[index];
+                          return _TicketCardItem(ticket: ticket);
+                        },
+                      ),
+              ),
+
+              const SizedBox(height: 12),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
+
+              // Bottom Action Button: Get Another Ticket
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                  },
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text(
+                    'Get Another Ticket',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E3A8A),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Single Ticket Item in the My Tickets Modal Window
+class _TicketCardItem extends StatelessWidget {
   final Ticket ticket;
 
-  const _ActiveTicketView({required this.ticket});
+  const _TicketCardItem({required this.ticket});
 
   @override
   Widget build(BuildContext context) {
     final queue = context.watch<QueueService>();
     final ahead = queue.peopleAhead(ticket);
     final estWait = queue.estimatedWaitMinutes(ticket);
-    final isCalled = ticket.status == TicketStatus.called;
-    final isServing = ticket.status == TicketStatus.serving;
-    final isNext = ahead == 0 && ticket.status == TicketStatus.waiting;
 
     final isCafe = ticket.departmentId == Departments.cafeId;
-    final primaryColor =
-        isCafe ? Colors.amber.shade800 : Colors.indigo.shade700;
+    final primaryColor = isCafe ? Colors.amber.shade800 : Colors.indigo.shade700;
 
-    String statusText;
-    Color statusBgColor;
-    Color statusTextColor;
-    IconData statusIcon;
+    final isCalled = ticket.status == TicketStatus.called;
+    final isServing = ticket.status == TicketStatus.serving;
+    final isWaiting = ticket.status == TicketStatus.waiting;
+    final isServed = ticket.status == TicketStatus.served;
+
+    Color statusBg;
+    Color statusText;
+    String statusLabel;
 
     if (isServing) {
-      statusText = '${ticket.userName}, you are currently being served at counter!';
-      statusBgColor = Colors.purple.shade50;
-      statusTextColor = Colors.purple.shade900;
-      statusIcon = Icons.task_alt_rounded;
+      statusBg = Colors.purple.shade100;
+      statusText = Colors.purple.shade900;
+      statusLabel = 'SERVING';
     } else if (isCalled) {
-      statusText = 'TICKET CALLED! ${ticket.userName}, please proceed to counter now!';
-      statusBgColor = Colors.green.shade50;
-      statusTextColor = Colors.green.shade900;
-      statusIcon = Icons.campaign_rounded;
-    } else if (isNext) {
-      statusText = 'You are next in line! Move close to counter.';
-      statusBgColor = Colors.amber.shade50;
-      statusTextColor = Colors.amber.shade900;
-      statusIcon = Icons.notifications_active_rounded;
-    } else if (ticket.status == TicketStatus.served) {
-      statusText = 'Service completed. Thank you!';
-      statusBgColor = Colors.blue.shade50;
-      statusTextColor = Colors.blue.shade900;
-      statusIcon = Icons.check_circle_rounded;
+      statusBg = Colors.green.shade100;
+      statusText = Colors.green.shade900;
+      statusLabel = 'CALLED';
+    } else if (isServed) {
+      statusBg = Colors.blue.shade100;
+      statusText = Colors.blue.shade900;
+      statusLabel = 'SERVED';
     } else if (ticket.status == TicketStatus.cancelled) {
-      statusText = 'Ticket cancelled.';
-      statusBgColor = Colors.red.shade50;
-      statusTextColor = Colors.red.shade900;
-      statusIcon = Icons.cancel_rounded;
+      statusBg = Colors.red.shade100;
+      statusText = Colors.red.shade900;
+      statusLabel = 'CANCELLED';
     } else if (ticket.status == TicketStatus.noshow) {
-      statusText = 'Ticket marked as no-show.';
-      statusBgColor = Colors.orange.shade50;
-      statusTextColor = Colors.orange.shade900;
-      statusIcon = Icons.person_off_rounded;
+      statusBg = Colors.orange.shade100;
+      statusText = Colors.orange.shade900;
+      statusLabel = 'NO-SHOW';
     } else {
-      statusText = 'Waiting in Queue. We will call ${ticket.userName} when ready.';
-      statusBgColor = Colors.blue.shade50;
-      statusTextColor = Colors.blue.shade900;
-      statusIcon = Icons.info_outline_rounded;
+      statusBg = Colors.amber.shade100;
+      statusText = Colors.amber.shade900;
+      statusLabel = 'WAITING';
     }
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Top Action Bar
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.grey.shade300),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      context.read<QueueService>().clearUserTicketView();
-                    },
-                    icon: const Icon(Icons.add_card_rounded, size: 18),
-                    label: const Text('Get New Ticket'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: primaryColor,
-                      side: BorderSide(color: primaryColor.withValues(alpha: 0.5)),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      Navigator.of(context).pushAndRemoveUntil(
-                        MaterialPageRoute(
-                          builder: (_) => const LoginScreen(),
-                        ),
-                        (route) => false,
-                      );
-                    },
-                    icon: const Icon(Icons.home_rounded, size: 18),
-                    label: const Text('Return to Home'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF1E3A8A),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: primaryColor.withValues(alpha: 0.3)),
+        boxShadow: [
+          BoxShadow(
+            color: primaryColor.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
           ),
-
-          const SizedBox(height: 18),
-
-          // Ticket Card Container
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  primaryColor,
-                  primaryColor.withValues(alpha: 0.85),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: primaryColor.withValues(alpha: 0.3),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: primaryColor,
+                  borderRadius: BorderRadius.circular(8),
                 ),
-              ],
-            ),
-            child: Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Text(
+                  ticket.ticketCode,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      isCafe
-                          ? Icons.local_cafe_rounded
-                          : Icons.account_balance_rounded,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 8),
                     Text(
                       ticket.departmentName,
                       style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    Text(
+                      'For: ${ticket.userName}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                const Text(
-                  'YOUR TICKET NUMBER',
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: statusBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  statusLabel,
                   style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    letterSpacing: 1.5,
-                    fontWeight: FontWeight.w500,
+                    color: statusText,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
                   ),
                 ),
-                const SizedBox(height: 8),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Divider(height: 1),
+          const SizedBox(height: 10),
 
-                // Animated ticket code
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 300),
-                  child: Text(
-                    ticket.ticketCode,
-                    key: ValueKey(ticket.ticketCode),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 48,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 10),
-
-                // User Name & Status Tag
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  alignment: WrapAlignment.center,
+          // Details Row
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              if (isWaiting) ...[
+                Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.person_rounded, size: 16, color: Colors.white),
-                          const SizedBox(width: 6),
-                          Text(
-                            ticket.userName,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: isCalled
-                            ? Colors.green
-                            : (isServing ? Colors.purple : Colors.white24),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        ticket.status.name.toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
+                    const Icon(Icons.people_outline, size: 16, color: Colors.grey),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Ahead: $ahead',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),
-
-                const SizedBox(height: 20),
-                const Divider(color: Colors.white30, height: 1),
-                const SizedBox(height: 16),
-
-                // Stats Row: People Ahead, Est. Wait, Live Elapsed Timer
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _TicketMetric(
-                      label: 'People Ahead',
-                      value: '$ahead',
-                      icon: Icons.people_outline_rounded,
+                    const Icon(Icons.timelapse_rounded, size: 16, color: Colors.grey),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Est: $estWait min',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                     ),
-                    Container(height: 30, width: 1, color: Colors.white30),
-                    _TicketMetric(
-                      label: 'Est. Wait',
-                      value: '$estWait min',
-                      icon: Icons.timelapse_rounded,
-                    ),
-                    Container(height: 30, width: 1, color: Colors.white30),
-                    Column(
-                      children: [
-                        const Icon(Icons.timer_outlined,
-                            size: 20, color: Colors.white70),
-                        const SizedBox(height: 4),
-                        LiveWaitTimer(
-                          joinedAt: ticket.joinedAt,
-                          endTime: ticket.servedAt ?? ticket.calledAt,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
+                  ],
+                ),
+              ],
+              LiveWaitTimer(
+                joinedAt: ticket.joinedAt,
+                endTime: ticket.servedAt ?? ticket.calledAt,
+                showLabel: true,
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              ),
+            ],
+          ),
+
+          if (isWaiting) ...[
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.red.shade700,
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(50, 30),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: () {
+                  showDialog(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text('Cancel Ticket?'),
+                      content: Text(
+                        'Cancel ticket ${ticket.ticketCode} for ${ticket.departmentName}?',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Keep Ticket'),
                         ),
-                        const Text(
-                          'Elapsed',
-                          style: TextStyle(color: Colors.white70, fontSize: 11),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                              backgroundColor: Colors.red),
+                          onPressed: () {
+                            context.read<QueueService>().cancelTicket(ticket);
+                            Navigator.pop(ctx);
+                          },
+                          child: const Text('Cancel Ticket'),
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Status Alert Banner
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: statusBgColor,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: statusTextColor.withValues(alpha: 0.3),
+                  );
+                },
+                icon: const Icon(Icons.cancel_outlined, size: 16),
+                label: const Text('Cancel Ticket', style: TextStyle(fontSize: 12)),
               ),
             ),
-            child: Row(
-              children: [
-                Icon(statusIcon, color: statusTextColor, size: 28),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    statusText,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                      color: statusTextColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 24),
-
-          // Cancel Ticket Button
-          if (ticket.status == TicketStatus.waiting)
-            OutlinedButton.icon(
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    title: const Text('Cancel Ticket?'),
-                    content: const Text(
-                      'Are you sure you want to cancel your ticket? You will lose your position in the queue.',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Keep Waiting'),
-                      ),
-                      FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: Colors.red),
-                        onPressed: () {
-                          context.read<QueueService>().cancelTicket(ticket);
-                          Navigator.pop(ctx);
-                        },
-                        child: const Text('Yes, Cancel Ticket'),
-                      ),
-                    ],
-                  ),
-                );
-              },
-              icon: const Icon(Icons.cancel_outlined),
-              label: const Text('Cancel My Ticket'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.red.shade700,
-                side: BorderSide(color: Colors.red.shade300),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
+          ],
         ],
       ),
-    );
-  }
-}
-
-class _TicketMetric extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-
-  const _TicketMetric({
-    required this.label,
-    required this.value,
-    required this.icon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, size: 20, color: Colors.white70),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        Text(
-          label,
-          style: const TextStyle(color: Colors.white70, fontSize: 11),
-        ),
-      ],
     );
   }
 }
